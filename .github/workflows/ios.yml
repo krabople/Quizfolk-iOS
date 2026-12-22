@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Select current iOS SDK
         run: |
@@ -31,7 +31,7 @@ jobs:
           ref: ${{ inputs.source_ref || github.sha }}
       - name: Generate Xcode project
         run: |
-          brew install xcodegen
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           xcodegen generate
       - name: Validate question bank
         run: python3 scripts/validate_bank.py
@@ -82,7 +82,7 @@ jobs:
   ipad:
     name: Native iPad portrait and landscape
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Select current iOS SDK
         run: |
@@ -95,7 +95,7 @@ jobs:
           ref: ${{ inputs.source_ref || github.sha }}
       - name: Generate Xcode project and select fresh iPad simulator
         run: |
-          brew install xcodegen
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           xcodegen generate
           mkdir -p build
           xcrun simctl list devices available -j > build/simulators.json

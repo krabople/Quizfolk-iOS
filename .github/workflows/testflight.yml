@@ -19,7 +19,7 @@ permissions:
 jobs:
   testflight:
     runs-on: macos-15-intel
-    timeout-minutes: 40
+    timeout-minutes: 60
     outputs:
       source_commit: ${{ steps.source.outputs.sha }}
     env:
@@ -43,7 +43,7 @@ jobs:
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Generate project
         run: |
-          brew install xcodegen
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           xcodegen generate
       - name: Prepare signing keychain
         env:
