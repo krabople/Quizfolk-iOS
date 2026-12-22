@@ -58,7 +58,7 @@ import java.util.UUID
         } }
         Action("Notifications", color = Ink, tag = "notificationSettings") { store.push(Page("notifications")) }
         Heading("Your topic journey")
-        Hint("Your progress includes practice saved on this device. Public levels, leagues and titles use online duel XP.")
+        Hint("Your progress includes practice saved on this device. Titles include practice XP. Public online levels and leagues use online duel XP.")
         store.topics.filter { it.id in store.favourites || store.topicXP(it.id) > 0 }.forEach { topic -> Panel(Modifier.clickable { store.push(Page("topic", topic.id)) }) { PersonalTopicLevel(store, topic) } }
         Panel {
             Heading("Your player card")
@@ -93,7 +93,7 @@ import java.util.UUID
 }
 
 @Composable fun PlayerPage(store: QuizStore, id: String, navigate: (Page) -> Unit = store::push, onBlocked: () -> Unit = store::back) {
-    val result = remote("player-$id") { store.authenticated(); store.api("player", query = mapOf("id" to id)) }
+    val result = remote("player-$id") { store.authenticated(); if (id == store.selfID) store.syncPracticeTitles(); store.api("player", query = mapOf("id" to id)) }
     Body(maxWidth = 860.dp) {
         result.value?.let { card ->
             val stats = card.o("stats") ?: json()
@@ -147,7 +147,8 @@ import java.util.UUID
         Hint("Your name, picture, followed topics and completed online results appear on your card. Each topic has its own level.")
         Box { OutlinedButton({ menu = true }) { Text("Title: ${card.a("titles").objects().firstOrNull { it.s("id") == title }?.s("name") ?: card.s("title")}") }
             DropdownMenu(menu, { menu = false }) { card.a("titles").objects().forEach { entry -> DropdownMenuItem(text = { Text(entry.s("name")) }, onClick = { title = entry.s("id"); menu = false }) } } }
-        Hint("Topic titles unlock at online levels 10, 20, 30, 40 and 50. Select any title you have earned.")
+        Hint("Topic titles unlock at levels 10, 20, 30, 40 and 50, including completed practice games. Connect to sync your progress, then select an earned title.")
+        store.practiceTitleError?.let { Hint(it) }
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Show me in player discovery", Modifier.weight(1f)); Switch(discoverable, { discoverable = it }) }
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Allow direct challenges", Modifier.weight(1f)); Switch(challenges, { challenges = it }) }
         Action("Save public card", enabled = !store.busy) { store.perform { store.api("social-settings", json("titleID" to title, "discoverable" to discoverable, "challengesOpen" to challenges)); refresh(); store.notice = Notice("Saved", "Your public card settings have been saved.") } }

@@ -4,6 +4,7 @@ require_once __DIR__.'/questions.php';
 require_once __DIR__.'/levels.php';
 require_once __DIR__.'/bots.php';
 require_once __DIR__.'/achievements.php';
+require_once __DIR__.'/practice_titles.php';
 
 function social_schema(PDO $db):void {
     $columns=array_column($db->query('PRAGMA table_info(matches)')->fetchAll(),'name');if(in_array('duel_id',$columns,true) && in_array('preview_started',$columns,true))return;
@@ -52,9 +53,9 @@ function earned_titles(array $topics):array {
     foreach($topics as $t)foreach([10=>'Scholar',20=>'Expert',30=>'Sage',40=>'Master',50=>'Legend'] as $level=>$label)if($t['level']>=$level)$all[]=['id'=>$t['topicID'].':'.$level,'name'=>($names[$t['topicID']] ?? 'Topic').' '.$label];return $all;
 }
 function player_summary(PDO $db,string $viewer,array $p):array {
-    $pref=settings($db,$p['id']);$mine=settings($db,$viewer);$stats=online_stats($db,$p['id']);$topics=topic_stats($db,$p['id']);$titles=earned_titles($topics);$title='Newcomer';foreach($titles as $t)if($t['id']===$pref['title_id'])$title=$t['name'];
+    $pref=settings($db,$p['id']);$mine=settings($db,$viewer);$stats=online_stats($db,$p['id']);$topics=topic_stats($db,$p['id']);$titles=earned_titles(title_topic_stats($db,$p['id'],$topics));$title='Newcomer';foreach($titles as $t)if($t['id']===$pref['title_id'])$title=$t['name'];
     $interest=json_decode($pref['interests'],true);$shared=array_values(array_intersect($interest,json_decode($mine['interests'],true)));
-    return ['id'=>$p['id'],'name'=>$p['name'],'avatar'=>$p['avatar'],'displayBadge'=>display_badge($db,$p['id']),'title'=>$title,'interests'=>$interest,'sharedTopics'=>$shared,'following'=>(bool)sql($db,'SELECT 1 FROM follows WHERE player_id=? AND target_id=?',[$viewer,$p['id']])->fetch(),'followers'=>(int)sql($db,'SELECT COUNT(*) FROM follows WHERE target_id=?',[$p['id']])->fetchColumn(),'followingCount'=>(int)sql($db,'SELECT COUNT(*) FROM follows WHERE player_id=?',[$p['id']])->fetchColumn(),'canChallenge'=>$viewer!==$p['id'] && (bool)$pref['challenges_open'],'stats'=>$stats,'topics'=>$topics,'titles'=>$titles,'selectedTitle'=>$pref['title_id'],'discoverable'=>(bool)$pref['discoverable'],'challengesOpen'=>(bool)$pref['challenges_open']];
+    return ['id'=>$p['id'],'name'=>$p['name'],'avatar'=>$p['avatar'],'displayBadge'=>display_badge($db,$p['id']),'title'=>$title,'interests'=>$interest,'sharedTopics'=>$shared,'following'=>(bool)sql($db,'SELECT 1 FROM follows WHERE player_id=? AND target_id=?',[$viewer,$p['id']])->fetch(),'followers'=>(int)sql($db,'SELECT COUNT(*) FROM follows WHERE target_id=?',[$p['id']])->fetchColumn(),'followingCount'=>(int)sql($db,'SELECT COUNT(*) FROM follows WHERE player_id=?',[$p['id']])->fetchColumn(),'canChallenge'=>$viewer!==$p['id'] && (bool)$pref['challenges_open'],'stats'=>$stats,'topics'=>$topics,'practiceTopics'=>practice_title_topics($db,$p['id']),'titles'=>$titles,'selectedTitle'=>$pref['title_id'],'discoverable'=>(bool)$pref['discoverable'],'challengesOpen'=>(bool)$pref['challenges_open']];
 }
 function fresh_packet(PDO $db,string $pid,string $topic,?PDO $qdb=null):array {
     $qdb ??= new PDO('sqlite:'.dirname(__DIR__).'/data/question-bank.sqlite',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
@@ -178,7 +179,7 @@ function social_routes(string $route,PDO $db,string $pid,array $player,array $bo
     if($route==='social-settings') {
         $current=settings($db,$pid);$interests=$body['interests'] ?? json_decode($current['interests'],true);$ids=array_column(play_topics(),'id');
         if(!is_array($interests) || count($interests)>count($ids) || array_diff($interests,$ids))fail('Choose valid topics');$interests=array_values(array_unique($interests));
-        $title=(string)($body['titleID'] ?? $current['title_id']);if(!in_array($title,array_column(earned_titles(topic_stats($db,$pid)),'id'),true))fail('That title has not been earned',403);
+        $title=(string)($body['titleID'] ?? $current['title_id']);if(!in_array($title,array_column(earned_titles(title_topic_stats($db,$pid)),'id'),true))fail('That title has not been earned',403);
         $discoverable=$body['discoverable'] ?? (bool)$current['discoverable'];$open=$body['challengesOpen'] ?? (bool)$current['challenges_open'];if(!is_bool($discoverable)||!is_bool($open))fail('Invalid preferences');
         sql($db,'UPDATE social_settings SET interests=?,title_id=?,discoverable=?,challenges_open=? WHERE player_id=?',[json_encode($interests),$title,(int)$discoverable,(int)$open,$pid]);out(['ok'=>true]);
     }

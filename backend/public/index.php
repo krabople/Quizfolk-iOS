@@ -37,6 +37,7 @@ try {
     ensure_unique_names($db);
     ensure_avatar_column($db);
     social_schema($db);
+    practice_title_schema($db);
     economy_schema($db);
     tournament_schema($db);
     power_schema($db);
@@ -73,6 +74,7 @@ try {
     $player=sql($db,'SELECT * FROM players WHERE token_hash=?',[hash('sha256',$hit[1])])->fetch();
     if(!$player) fail('Player key is invalid',401);
     $pid=$player['id'];
+    if($route==='practice-titles')out(sync_practice_titles($db,$pid,$body));
     rewarded_routes($route,$db,$pid,$body,$config);
     push_routes($route,$db,$pid,$body,$config);
     party_routes($route,$db,$pid,$body);

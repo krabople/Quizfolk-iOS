@@ -9,7 +9,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.3.3"
+        versionName = "0.3.5"
         val firebaseConfig = Properties().apply { rootProject.file("firebase.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
         listOf("FCM_APP_ID", "FCM_API_KEY", "FCM_PROJECT_ID", "FCM_SENDER_ID").forEach { name ->
             val value = System.getenv(name) ?: firebaseConfig.getProperty(name, "")

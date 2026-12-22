@@ -214,6 +214,35 @@ class ProgressRecoveryTest {
         }
     }
 
+    @Test fun historicalPracticeSyncRecoversTitleProgressAndDoesNotDuplicateOnRetry() = runBlocking {
+        withContext(Dispatchers.Main) {
+            var calls = 0
+            val api = object : Transport {
+                override suspend fun request(route: String, body: J?, query: Map<String, String>): J {
+                    assertEquals("practice-titles", route); calls++
+                    val runs = body!!.a("runs").objects()
+                    assertEquals(35, runs.size)
+                    assertTrue(runs.all { it.n("score") == 140 && it.s("topicID") == "22" })
+                    return json("accepted" to JSONArray(runs.map { it.s("id") }), "practiceTopics" to JSONArray(listOf(json("topicID" to "22", "xp" to 9800))))
+                }
+            }
+            val store = newStore(api);store.testPracticeTitleSync = true
+            val key = "practiceTitles.v1|${store.endpoint}|${store.selfID}"
+            store.prefs.edit().remove(key).commit()
+            try {
+                store.ownCard = json("topics" to JSONArray(listOf(json("topicID" to "22", "xp" to 21706))))
+                val old = (0 until 35).map { practiceRecord("legacy-$it") }
+                store.history = old + listOf(old[0], practiceRecord("unfinished").copy(rounds = old[0].rounds.take(6)), practiceRecord("online").copy(kind = "bot"))
+                store.syncPracticeTitles();store.syncPracticeTitles()
+                assertEquals(1, calls);assertNull(store.practiceTitleError)
+                assertEquals(21706, store.onlineTopicXP("22"));assertEquals(9800, store.practiceXP("22"))
+                assertEquals(10, TopicLevelling.progress(store.topicXP("22")).level)
+                store.history = emptyList()
+                assertEquals(9800, store.practiceXP("22"))
+            } finally { store.prefs.edit().remove(key).commit() }
+        }
+    }
+
     private fun practiceRecord(id: String) = MatchRecord(id, "22", 1, 140, 0, "Practice Bot", "practice",
         (0..6).map { Round(ProgressTransport.question(it), 0, 1.0, 20, 0) })
 }

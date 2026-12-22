@@ -75,7 +75,7 @@ import java.util.UUID
             Hint("We search for another player first. You both play the same seven questions and can finish at different times. A bot is offered after six seconds if nobody is available.")
             Action("Find a duel", color = tint(topic.color)) { store.game = GameSession(store, topic, true) }
             OutlinedButton({ store.game = GameSession(store, topic, false) }, Modifier.fillMaxWidth().testTag("practice"), shape = RoundedCornerShape(14.dp)) { Text("Practise against a bot", fontWeight = FontWeight.Bold) }
-            Hint("Practice earns topic XP saved on this device. Choose Find a duel to earn online league XP and public titles.")
+            Hint("Practice earns topic XP saved on this device. Practice also unlocks topic titles when synced. Choose Find a duel to earn online league XP.")
             Hint("Reading time increases for longer questions. Then answer within 10 seconds. Correct answers earn 11–20 points for speed; the final round counts double. Wrong answers and timeouts score zero. Maximum 160. Each power-up once per duel: Fifty Fifty (5 coins), Double Choice (10) and Right Answer (25). Practice power-ups are free.")
         } else LeaguePanel(store, topic)
     }

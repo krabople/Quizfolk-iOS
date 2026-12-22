@@ -22,6 +22,8 @@ class QuizStore(application: Application) : AndroidViewModel(application) {
     private val connectionLock = Mutex()
     private val resumeLock = Mutex()
     private val bankRefreshLock = Mutex()
+    private val practiceTitleLock = Mutex()
+    var practiceTitleError by mutableStateOf<String?>(null)
     private var lastBankCheck = 0L
     private val historyLock = Any()
     private val historyGeneration = AtomicLong()
@@ -29,6 +31,7 @@ class QuizStore(application: Application) : AndroidViewModel(application) {
     private var token: String? = null
     private var progressRefreshNeeded = false
     var testing = false
+    var testPracticeTitleSync = false
     var notificationGeneration=0
     var notificationChoices by mutableStateOf(defaultPushChoices())
     var pushDelivery by mutableStateOf(false)
@@ -96,6 +99,7 @@ class QuizStore(application: Application) : AndroidViewModel(application) {
             val current = api("profile"); profile = current; name = current.s("name", name)
             prefs.edit().putString("name", name).apply()
             api("social-settings", json("interests" to JSONArray(favourites.toList())))
+            syncPracticeTitles()
             ownCard = api("player"); connectionError = null; progressRefreshNeeded = false
         } catch (e: Exception) { if (e is CancellationException) throw e; connectionError = e.message ?: "Could not connect your player card."; throw e }
     }
@@ -132,6 +136,7 @@ class QuizStore(application: Application) : AndroidViewModel(application) {
         connectionLock.withLock {
             val playerID = selfID; val service = endpoint
             val current = api("profile")
+            syncPracticeTitles()
             val card = api("player")
             // Ignore an old response if the account or service changed while it was in flight.
             if (selfID != playerID || endpoint != service || current.s("id") != playerID || card.s("id") != playerID) return@withLock
@@ -177,8 +182,32 @@ class QuizStore(application: Application) : AndroidViewModel(application) {
         ownCard?.let { card -> return card.a("topics").objects().firstOrNull { it.s("topicID") == id }?.n("xp") ?: 0 }
         return history.distinctBy { it.id }.filter { it.topicID == id && it.kind != "practice" && it.rounds.size == 7 && !it.pending }.sumOf { it.xp }
     }
-    fun practiceXP(id: String): Int = history.distinctBy { it.id }
-        .filter { it.topicID == id && it.kind == "practice" && it.rounds.size == 7 && !it.pending }.sumOf { it.xp }
+    fun practiceXP(id: String): Int = maxOf(practiceTitleRuns(history).filter { it.topicID == id }.sumOf { it.xp },
+        ownCard?.a("practiceTopics")?.objects()?.firstOrNull { it.s("topicID") == id }?.n("xp") ?: 0)
+    suspend fun syncPracticeTitles() {
+        if ((testing && !testPracticeTitleSync) || selfID == null) return
+        practiceTitleLock.withLock {
+            val account = selfID; val service = endpoint
+            val key = "practiceTitles.v1|$service|$account"
+            try {
+                val accepted = prefs.getStringSet(key, emptySet())!!.toMutableSet()
+                val pending = practiceTitleRuns(history).filterNot { it.id in accepted }
+                for (batch in pending.chunked(100)) {
+                    val reply = api("practice-titles", practiceTitlePayload(batch))
+                    if (selfID != account || endpoint != service) return@withLock
+                    val confirmed = reply.a("accepted").strings().toSet()
+                    require(confirmed == batch.map { it.id }.toSet()) { "Practice progress was not fully confirmed." }
+                    accepted.addAll(confirmed)
+                    check(prefs.edit().putStringSet(key, accepted.toSet()).commit()) { "Could not save practice progress receipt." }
+                    ownCard = ownCard?.copyJson()?.put("practiceTopics", reply.a("practiceTopics"))
+                }
+                practiceTitleError = null
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                practiceTitleError = "Practice title progress has not synced yet. Refresh your player card when connected to retry."
+            }
+        }
+    }
     fun topicXP(id: String): Int = onlineTopicXP(id) + practiceXP(id)
     fun toggle(topic: Topic) {
         favourites = if (topic.id in favourites) favourites - topic.id else favourites + topic.id
@@ -192,6 +221,7 @@ class QuizStore(application: Application) : AndroidViewModel(application) {
         else if (existing.pending && !record.pending) {
             history = history.map { if (it.id == record.id) record.copy(date = existing.date) else it }; persistHistory()
         }
+        if (record.kind == "practice" && profile != null && !testing) viewModelScope.launch { syncPracticeTitles(); ownCard = try { api("player") } catch (_: Exception) { ownCard } }
     }
     fun nextBotName(): String {
         val recent = (recentBotNames + history.filter { it.kind == "bot" || it.kind == "practice" }.map { it.opponent }).take(5)

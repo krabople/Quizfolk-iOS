@@ -41,6 +41,41 @@ import XCTest
         XCTAssertEqual(reopened.practiceXP(topic),280);XCTAssertEqual(reopened.onlineTopicXP(topic),700);XCTAssertEqual(reopened.topicXP(topic),980)
         XCTAssertEqual(reopened.ownCard?.topics.first?.xp,700,"Public totals must not include local practice")
     }
+    func testHistoricalPracticeSyncUnlocksLevelTenWithoutDuplicatingOnlineXP() async {
+        let key="practiceTitles.v1|https://www.ways2earn.com/quizfolk-api/index.php|test-self"
+        let previous=UserDefaults.standard.array(forKey:key)
+        UserDefaults.standard.removeObject(forKey:key)
+        defer{UserDefaults.standard.set(previous,forKey:key)}
+        let store=store(xp:21706);store.testPracticeTitleSync=true
+        let old=(0..<35).map{record("legacy-\($0)")}
+        store.history=old+[old[0],record("unfinished",count:6),record("pending",pending:true),record("online",kind:"bot")]
+        var calls=0
+        store.testResponse={route,body in
+            XCTAssertEqual(route,"practice-titles");calls+=1
+            let runs=body?["runs"] as? [[String:Any]] ?? []
+            XCTAssertEqual(runs.count,35)
+            XCTAssertTrue(runs.allSatisfy{($0["score"] as? Int)==140 && ($0["topicID"] as? String)=="22"})
+            return try JSONSerialization.data(withJSONObject:["accepted":runs.compactMap{$0["id"]},"practiceTopics":[["topicID":"22","xp":9800]]])
+        }
+        await store.syncPracticeTitles();await store.syncPracticeTitles()
+        XCTAssertEqual(calls,1);XCTAssertNil(store.practiceTitleError)
+        XCTAssertEqual(store.onlineTopicXP(topic),21706);XCTAssertEqual(store.practiceXP(topic),9800)
+        XCTAssertEqual(store.level(topic),10)
+        store.history=[]
+        XCTAssertEqual(store.practiceXP(topic),9800,"Synced practice survives missing local history")
+    }
+    func testFailedPracticeSyncRetainsHistoryAndRetries() async {
+        let key="practiceTitles.v1|https://www.ways2earn.com/quizfolk-api/index.php|test-self"
+        let previous=UserDefaults.standard.array(forKey:key);UserDefaults.standard.removeObject(forKey:key)
+        defer{UserDefaults.standard.set(previous,forKey:key)}
+        let store=store();store.testPracticeTitleSync=true;store.history=[record("retry")]
+        var attempts=0
+        store.testResponse={_,_ in attempts+=1;throw APIError.message("Offline")}
+        await store.syncPracticeTitles();await store.syncPracticeTitles()
+        XCTAssertEqual(attempts,2);XCTAssertNotNil(store.practiceTitleError)
+        XCTAssertEqual(store.practiceXP(topic),280)
+        XCTAssertNil(UserDefaults.standard.array(forKey:key))
+    }
     func testPracticeFinalAnswerAddsXpAndCelebratesOnlyTheNewResult() async {
         let previous=UserDefaults.standard.data(forKey:"history");defer{UserDefaults.standard.set(previous,forKey:"history")}
         let store=store();store.history=(0..<5).map{record("old-\($0)")}

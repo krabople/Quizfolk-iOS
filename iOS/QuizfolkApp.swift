@@ -180,7 +180,7 @@ struct TopicView:View {
                 Text("We search for another player first. You both play the same seven questions and can finish at different times. A bot is offered after six seconds if nobody is available.").font(.subheadline).foregroundStyle(.secondary)
                 Button("Find a duel"){session=GameSession(topic:topic,store:store,online:true)}.buttonStyle(PrimaryButton(color:topic.tint))
                 Button("Practise against a bot"){session=GameSession(topic:topic,store:store,online:false)}.font(.headline).padding(12).tint(topic.tint)
-                Text("Practice earns topic XP saved on this device. Choose Find a duel to earn online league XP and public titles.").font(.caption).foregroundStyle(.secondary)
+                Text("Practice earns topic XP saved on this device. Practice also unlocks topic titles when synced. Choose Find a duel to earn online league XP.").font(.caption).foregroundStyle(.secondary)
                 Text("Correct: 11–20 points for speed. Final question counts double. Wrong answers and timeouts score zero. Maximum 160. Each power-up once per duel: Fifty Fifty removes two wrong options (5 coins); Double Choice gives one extra pick (10); Right Answer selects and submits the correct answer (25). The clock keeps running.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }

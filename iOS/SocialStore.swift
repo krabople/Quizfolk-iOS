@@ -11,6 +11,7 @@ extension QuizStore {
  func playerCard(_ id:String?=nil) async throws -> PlayerCard {
   if isUITesting {return Self.testCard(following:testFollowing,own:id==nil || id==profile?.id)}
   if profile==nil {await connect()}
+  if id==nil || id==profile?.id {await syncPracticeTitles()}
   return try await request("player",query:id.map{[URLQueryItem(name:"id",value:$0)]} ?? [])
  }
  func followPlayer(_ id:String,enabled:Bool) async throws {

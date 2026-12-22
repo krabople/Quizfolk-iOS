@@ -22,6 +22,11 @@ import Security
     @Published var activity:[FriendActivity]=[]
     @Published var ownCard:PlayerCard?
     @Published var socialError:String?
+    @Published var practiceTitleError:String?
+    var practiceTitleTask:Task<Void,Never>?
+    #if DEBUG
+    var testPracticeTitleSync=false
+    #endif
     @Published var pendingPrizes:[TournamentPrize]=[]
     @Published var earnedPrizes:[TournamentPrize]=[]
     @Published var badgeConfirmation:TournamentPrize?
@@ -111,6 +116,7 @@ import Security
             history[index]=MatchRecord(id:match.id,topicID:match.topicID,date:old.date,score:match.score,opponentScore:match.opponentScore,opponent:match.opponent,kind:match.kind,rounds:match.rounds,duelID:match.duelID,pending:false,opponentID:match.opponentID,opponentAvatar:match.opponentAvatar)
         } else {history.insert(match,at:0)}
         persistHistory()
+        if match.kind=="practice",profile != nil {Task{await syncPracticeTitles();if let card=try? await playerCard(){ownCard=card}}}
     }
     func persistHistory() {if let data=try? JSONEncoder().encode(history){UserDefaults.standard.set(data,forKey:"history")}}
     var xp:Int { history.reduce(0){$0+$1.xp} }
@@ -122,7 +128,7 @@ import Security
         if let ownCard {return ownCard.topics.first{$0.topicID==topic.id}?.xp ?? 0}
         return completedHistory.filter{$0.topicID==topic.id && $0.kind != "practice"}.reduce(0){$0+$1.xp}
     }
-    func practiceXP(_ topic:Topic)->Int {completedHistory.filter{$0.topicID==topic.id && $0.kind=="practice"}.reduce(0){$0+$1.xp}}
+    func practiceXP(_ topic:Topic)->Int {max(completedHistory.filter{$0.topicID==topic.id && $0.kind=="practice"}.reduce(0){$0+$1.xp},ownCard?.practiceTopics?.first{$0.topicID==topic.id}?.xp ?? 0)}
     func topicXP(_ topic:Topic)->Int {onlineTopicXP(topic)+practiceXP(topic)}
     func level(_ topic:Topic)->Int {TopicLevelling.progress(xp:topicXP(topic)).level}
     func nextBotName()->String {
@@ -180,6 +186,7 @@ import Security
         progressRevision+=1
         let revision=progressRevision,service=apiURL
         let current:OnlineProfile=try await request("profile")
+        await syncPracticeTitles()
         let card:PlayerCard=try await request("player")
         guard revision==progressRevision,service==apiURL,profile?.id==playerID,current.id==playerID,card.id==playerID else {return}
         profile=current;ownCard=card;onlineError=nil;progressRefreshNeeded=false
@@ -206,6 +213,9 @@ import Security
             }
             guard revision==progressRevision,service==apiURL else {return}
             profile=current;avatar=current.avatar;ownCard=card;progressRefreshNeeded=false
+            await syncPracticeTitles()
+            if current.socialVersion==1 {ownCard=try await request("player")}
+            guard revision==progressRevision,service==apiURL,profile?.id==current.id else{return}
             UserDefaults.standard.set(avatar,forKey:"avatar")
             name=current.name;UserDefaults.standard.set(name,forKey:"name")
         } catch {onlineError=error.localizedDescription}
